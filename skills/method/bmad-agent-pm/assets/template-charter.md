@@ -1,10 +1,10 @@
 ---
 title: ""
 template: charter
-version: 1.1.0
+version: 1.2.0
 description: "One mandate, benefits, scope and governance across several initiatives."
 not_for: "A single initiative (`brief` or `prd`); funding one piece of work (`business-case`); choosing a strategy (`narrative`)."
-facilitation_order: [justification, vision, strategic-alignment, benefits, scope, initiatives, rules?, stakeholders, governance, timeline, risks-and-issues]
+facilitation_order: [justification, vision, strategic-alignment, benefits, scope, initiatives, rules?, stakeholders, governance, phases, risks-and-issues]
 guidance: guidance-planning
 rubric: rubric-planning
 status: draft
@@ -42,7 +42,7 @@ updated: ""
 <!-- What the program covers and excludes. -->
 
 ## Initiatives
-<!-- Each initiative in one line, in dependency order, and their dependencies. Once they are listed, ask which must come first and which could wait until the first has reported. When the list outruns the people or the budget, say so and make the case for running fewer at once; the user decides. diagram: flowchart -->
+<!-- Each initiative in one line, in dependency order, and their dependencies. Once they are listed, ask which must come first and which could wait until the first has reported. When the list outruns the parallel worktrees or the token budget, say so and make the case for running fewer at once; the user decides. diagram: flowchart -->
 
 ## Rules
 <!-- include when: something binds every initiative, whichever one it touches. RULE-N, one line each. A rule from a `brd` keeps its id. -->
@@ -53,8 +53,8 @@ updated: ""
 ## Governance
 <!-- Sponsor, decision rights, review cadence and escalation. -->
 
-## Timeline
-<!-- Phases and milestones. diagram: gantt -->
+## Phases
+<!-- Phases in dependency order, each with its exit criteria and which initiatives run in parallel within it, bounded by the worktrees and token budget available. A date appears only where the user gives a fixed commitment. diagram: flowchart -->
 
 ## Risks and issues
 <!-- Program-level risks and open issues, each with an owner. -->

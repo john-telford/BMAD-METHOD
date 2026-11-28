@@ -1,10 +1,10 @@
 ---
 title: ""
 template: narrative
-version: 1.1.0
+version: 1.2.0
 description: "A written argument for leadership to decide a strategy or annual plan."
 not_for: "One product idea (`brief`); funding one piece of work (`business-case`); program governance (`charter`)."
-facilitation_order: [introduction-and-ask, goals, tenets, state-of-the-business, lessons-learned, strategic-priorities, resource-request?, faq, appendix?]
+facilitation_order: [introduction-and-ask, goals, tenets, state-of-the-business, lessons-learned, strategic-priorities, capacity-request?, faq, appendix?]
 guidance: guidance-planning
 rubric: rubric-planning
 status: draft
@@ -44,8 +44,8 @@ updated: ""
 ## Strategic priorities
 <!-- The few bets for the period and why each follows from the above. -->
 
-## Resource request
-<!-- include when: the ask includes people or budget. What is needed and what it buys. -->
+## Capacity request
+<!-- include when: the ask includes agent capacity or budget. What is needed in tokens, model tier, parallel worktrees and money, and what it buys. -->
 
 ## FAQ
 <!-- The hard questions readers will ask, answered. -->

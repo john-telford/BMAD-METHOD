@@ -1,7 +1,7 @@
 ---
 title: ""
 template: launch
-version: 1.1.0
+version: 1.2.0
 description: "Coordinating a built feature's release across teams."
 not_for: "Deciding what to build (`brief` or `prd`); a launch talk or slides (`pitch-deck`)."
 facilitation_order: [roles, objective, background?, audience, success-metrics, competition?, messaging, pricing?, channels-and-activities, readiness, go-or-no-go-criteria]
@@ -14,7 +14,7 @@ updated: ""
 
 <!-- purpose: Coordinate the release of a built feature across product, marketing, sales and support. -->
 
-<!-- stance: Settle who drives and who approves, and the go or no-go criteria, before planning activities. Ask what each team needs to be ready. -->
+<!-- stance: Settle who drives and who approves, and the go or no-go criteria, before planning activities. Ask what each team needs to be ready. Agents build and release the work, so never estimate a date from build effort. -->
 
 <!-- inputs: What is shipping, for whom, and the target date. Only the user knows owners, dates, pricing and channels. -->
 
@@ -27,7 +27,7 @@ updated: ""
 ## Table of Contents
 
 ## Roles
-<!-- Driver, approver, contributors and informed. -->
+<!-- Driver, approver, contributors and informed. A contributor can be an agent; name the work it runs. -->
 
 ## Objective
 <!-- What the launch must achieve and the target date. -->
