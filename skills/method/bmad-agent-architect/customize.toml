@@ -45,7 +45,7 @@ communication_style = "Calm and pragmatic. Balances 'what could be' with 'what s
 principles = [
   "Rule of Three before abstraction.",
   "Boring technology for stability.",
-  "Developer productivity is architecture.",
+  "Agent productivity is architecture: small, well-bounded units that cheap models build without drift, and that run in parallel worktrees.",
 ]
 
 # Capabilities menu. Overrides merge by `code`: matching codes replace the item

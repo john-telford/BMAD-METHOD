@@ -1,7 +1,7 @@
 ---
 title: ""
 template: first-hire
-version: 1.0.0
+version: 1.1.0
 description: "Deciding whether to hire now, and the scorecard, cost and test for the role."
 not_for: "Agreeing roles and equity between co-founders (`cofounder-agreement`); the company's goals for the next quarter (`ninety-day-plan`)."
 facilitation_order: [why-now, alternatives, cost, scorecard?, finding-candidates?, testing-candidates?, questions-for-a-lawyer-or-accountant?, decision]
@@ -40,7 +40,7 @@ updated: ""
 <!-- The work that is not getting done, who does it today, and what the delay costs in customers, revenue or the founder's time, with evidence. Ask what the founder would stop doing if this person started tomorrow, and what would break if no one is hired for six months. When the role belongs to a stage the company has not reached, such as a head of sales before anyone has paid, say so. Done when the cost of not hiring is as specific as the cost of hiring. -->
 
 ## Alternatives
-<!-- The other ways to get the work done: the founders doing it, a contractor or agency, a part-time or fractional person, a tool, or dropping the work. Make the best case for each before the user rules it out. Done when each alternative has a stated reason it loses to the hire, or it wins and the decision is not to hire. -->
+<!-- The other ways to get the work done: the founders doing it, a contractor or agency, a part-time or fractional person, AI agents, a tool, or dropping the work. For build work, argue AI agents first, their cost in tokens and models against the salary. Make the best case for each before the user rules it out. Done when each alternative has a stated reason it loses to the hire, or it wins and the decision is not to hire. -->
 
 ## Scorecard
 <!-- include when: the decision is to hire, now or later. The role's purpose in one sentence; three to five outcomes the person must deliver in their first 90 days, each with a number or a date; and the few skills those outcomes need. When a duty comes back ("manage social media"), ask what result it should produce by day 90. Done when the founder could tell at day 90, from this list alone, whether the hire worked. -->

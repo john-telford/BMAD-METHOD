@@ -1,7 +1,7 @@
 ---
 title: ""
 template: fundraising-plan
-version: 1.0.0
+version: 1.1.0
 description: "Planning a raise: amount, milestones, instrument, investors, timeline, stop date."
 not_for: "The deck shown to investors (`pitch-deck`); a written ask to one funder or grant body (`proposal`); applying to a program (`accelerator-application`); reporting to investors already in (`investor-update`)."
 facilitation_order: [why-raise-now, milestones, amount, instrument, investors, materials?, timeline, stop-date-and-plan-b, summary]
@@ -43,7 +43,7 @@ updated: ""
 <!-- What the company will have reached when the money runs low, each a number with a date, and why those milestones make the next round, or profitability, possible. Ask what the next investor will need to see; a milestone that does not answer that is not one the round should be sized for. Done when each milestone is a number, a date and the investor question it answers. -->
 
 ## Amount
-<!-- How much, built from the monthly plan that reaches the milestones: people, costs, and a buffer for things taking longer. The months of runway it gives. When the figure comes back round or borrowed from another company's round, ask how it was built and rebuild it from the months. Never fill in a cost. Done when the amount, the monthly burn and the runway agree. -->
+<!-- How much, built from the monthly plan that reaches the milestones: people, costs including model and token spend, and a buffer for things taking longer. The months of runway it gives. When the figure comes back round or borrowed from another company's round, ask how it was built and rebuild it from the months. Never fill in a cost. Done when the amount, the monthly burn and the runway agree. -->
 
 ## Instrument
 <!-- SAFE, convertible note, priced round, grant, revenue-based financing or a loan, and why it fits this stage and this amount. Ask where the company is incorporated; whether the instrument fits that jurisdiction and its investor tax schemes is a question for the lawyer. The terms expected, such as a valuation cap, discount or price, and the dilution the founder will accept. Name what the founder does not know about each term and write it as a question for a lawyer. -->
