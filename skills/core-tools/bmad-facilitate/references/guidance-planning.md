@@ -18,6 +18,10 @@ Mark each unconfirmed inference where it lands as `[ASSUMPTION: ...]`, the only 
 
 Give stable ids to anything others will cite. Where the document carries requirements or scope, make each requirement testable and each edge explicit; coaching a requirements document stops when the remaining questions reach edge cases and trade-offs. Names, owners and dates in the body come from the user, never the environment.
 
+## Delivery capacity
+
+AI agents build the work. Never size, sequence or challenge a plan by human effort: no person-weeks, headcount, staffing or effort-based dates, from you or a reviewer. The real limits are tokens, model tier (harder work needs a stronger, costlier model) and how many git worktrees the user's hardware runs in parallel; size work, flag risk and phase delivery in those terms. A date the user gives is an external commitment: keep it, never derive one from effort.
+
 ## The level below
 
 A document over its template's length pushes detail down to the level below or splits. A review finding that would grow the agreed scope, or add detail the level below should decide, is no fix here: send it to that level or the open questions unless the user asks for it by name. Defer each open item with an owner and a revisit condition.

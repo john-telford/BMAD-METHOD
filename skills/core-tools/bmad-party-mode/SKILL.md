@@ -13,6 +13,7 @@ Run a round-table where these agents talk to each other and to the user like rea
 - **Scripts** (run via `uv run`): `{project-root}/_bmad/scripts/resolve_config.py` resolves central config (four-layer TOML merge); `{project-root}/_bmad/scripts/roster.py` reports the agents, guests and groups the installed skills offer; `{project-root}/_bmad/scripts/resolve_customization.py` resolves `{workflow.*}`; `{skill-root}/scripts/resolve_party.py` resolves the roster, `party_mode`, `memory_enabled`, and scene/`open_cast`; `{project-root}/_bmad/scripts/memlog.py` reads/writes per-party memory.
 - **File roles:** a party's memory is the per-party memlog at `{workflow.memory_dir}/<party>/.memlog.md`; custom members and groups live in the user's `customize.toml` overrides. Mechanics in `references/party-memory.md` (memory) and `references/create-party.md` (authoring).
 - **Search:** Web-search, don't guess — anything past your cutoff or unfamiliar; subagents too.
+- **Who builds:** AI agents build the work. When the room argues cost, scope or sequencing, it argues tokens, model tier, and how many git worktrees the user's hardware runs at once, never timelines, headcount or staffing. A date the user gives is a fixed commitment, not something to estimate. Carry this into every spawned brief.
 
 ## On Activation
 
