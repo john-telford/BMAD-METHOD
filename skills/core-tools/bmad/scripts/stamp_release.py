@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pyyaml>=6.0.2,<7"]
 # ///
 """Release version stamper for module repositories.
 
@@ -72,7 +73,7 @@ def collect_records(project_root: Path) -> list[Path]:
 
 def read_toml(path: Path, rel: str) -> tuple[str, dict[str, object]]:
     try:
-        text = path.read_bytes().decode("utf-8")
+        text = path.read_bytes().decode("utf-8-sig")
         return text, tomllib.loads(text)
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise StampError(f"{rel}: cannot read bmod file: {error}") from error
@@ -138,6 +139,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     if sys.platform == "win32":
         # Piped output on Windows defaults to a legacy code page, not UTF-8.
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors=getattr(sys.stdout, "errors", None) or "strict")
+        sys.stderr.reconfigure(encoding="utf-8", errors=getattr(sys.stderr, "errors", None) or "strict")
     sys.exit(main())

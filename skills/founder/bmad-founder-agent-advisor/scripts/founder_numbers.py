@@ -106,7 +106,8 @@ Subcommands:
     ending_cash.
 
 A percent flag given strictly between 0 and 1 adds a warning to `notes`, since it is usually a
-fraction given for a percent.
+fraction given for a percent; so does a SAFE's discount, from the cap table or `--safe`, and the cap
+table's `pool_target_post` when `--pool-target` does not override it.
 
 Prints one JSON object on stdout. Errors print `error: <message>` on stderr and exit 1;
 a missing cap-table file exits 2.
@@ -136,7 +137,10 @@ CAP_TABLE_SCHEMA = """\
    "round": {"pre_money": 12000000, "new_money": 3000000, "pool_target_post": 10}}"""
 
 
-SAFE_HELP = "repeatable 'name:amount[:cap[:discount]]', a SAFE added to the file's, such as one on offer"
+SAFE_HELP = (
+    "repeatable 'name:amount[:cap[:discount]]', a SAFE added to the file's, such as one on offer; "
+    "discount in percent, 20 for 20%%"
+)
 
 
 class InputError(Exception):
@@ -186,6 +190,14 @@ def require(condition: bool, message: str) -> None:
         raise InputError(message)
 
 
+def finite(text: str) -> float:
+    """float(text) without the inf, nan and overflow (1e309) that float() accepts."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"not a finite number: {text!r}")
+    return value
+
+
 def growth(pct: float, name: str) -> float:
     require(pct > -100, f"{name} must be above -100")
     return pct / 100
@@ -195,11 +207,11 @@ def growth(pct: float, name: str) -> float:
 
 
 RUNWAY_KEYS = {
-    "cash": ("cash", float),
-    "costs": ("costs", float),
-    "revenue": ("revenue", float),
-    "revenue-growth": ("revenue_growth", float),
-    "cost-growth": ("cost_growth", float),
+    "cash": ("cash", finite),
+    "costs": ("costs", finite),
+    "revenue": ("revenue", finite),
+    "revenue-growth": ("revenue_growth", finite),
+    "cost-growth": ("cost_growth", finite),
     "start": ("start", str),
     "max-months": ("max_months", int),
 }
@@ -435,8 +447,14 @@ def _number(value, where: str, *, positive: bool = False, optional: bool = False
     if value is None and optional:
         return None
     require(isinstance(value, (int, float)) and not isinstance(value, bool), f"{where} must be a number")
-    require(value > 0 if positive else value >= 0, f"{where} must be {'more than 0' if positive else '0 or more'}")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        # json.loads keeps huge integers exact, and they do not fit a float.
+        raise InputError(f"{where} must be a number") from None
+    require(math.isfinite(number), f"{where} must be a number")
+    require(number > 0 if positive else number >= 0, f"{where} must be {'more than 0' if positive else '0 or more'}")
+    return number
 
 
 def load_cap_table(path: str) -> dict:
@@ -444,7 +462,7 @@ def load_cap_table(path: str) -> dict:
     if not file.is_file():
         raise MissingFile(f"cap table not found: {path}")
     try:
-        data = json.loads(file.read_text(encoding="utf-8"))
+        data = json.loads(file.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as e:
         raise InputError(f"cap table is not valid JSON: {e}") from None
     require(isinstance(data, dict), "cap table must be a JSON object")
@@ -490,10 +508,37 @@ def parse_safe(text: str) -> dict:
     for key, value in zip(("amount", "cap", "discount"), parts[1:], strict=False):
         if value:
             try:
-                entry[key] = float(value)
+                entry[key] = finite(value)
             except ValueError:
                 raise InputError(f"--safe {parts[0]!r}: {key} must be a number: {value!r}") from None
     return entry
+
+
+def fraction_note(label: str, value: float, where: str = "", verb: str = "pass") -> str:
+    meant = f"{100 * value:g}"
+    return f"{label} {value:g}{where} is read as {value:g}%; for {meant}% {verb} {meant}."
+
+
+def is_fraction(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value < 1
+
+
+def cap_table_fraction_notes(data: dict, specs: list[str] | None, *, pool: bool) -> list[str]:
+    """A note for each percent in the cap table or a `--safe` strictly between 0 and 1; `pool` checks
+    `round.pool_target_post`, unless a flag replaces it."""
+    notes = []
+    safes = data.get("safes")
+    for i, s in enumerate(safes if isinstance(safes, list) else []):
+        if isinstance(s, dict) and is_fraction(s.get("discount")):
+            notes.append(fraction_note(f"safes[{i}].discount", s["discount"], " in the cap table", "write"))
+    terms = data.get("round")
+    if pool and isinstance(terms, dict) and is_fraction(terms.get("pool_target_post")):
+        notes.append(fraction_note("round.pool_target_post", terms["pool_target_post"], " in the cap table", "write"))
+    for spec in specs or []:
+        entry = parse_safe(spec)
+        if is_fraction(entry.get("discount")):
+            notes.append(fraction_note(f"--safe {entry['name']!r} discount", entry["discount"]))
+    return notes
 
 
 def with_flag_safes(data: dict, specs: list[str] | None) -> dict:
@@ -566,9 +611,12 @@ def safes_at_cap(data: dict) -> dict:
 
 
 def run_safes(args: argparse.Namespace) -> dict:
-    data = with_flag_safes(load_cap_table(args.cap_table), args.safe)
-    result = safes_at_cap(data)
+    data = load_cap_table(args.cap_table)
+    notes = cap_table_fraction_notes(data, args.safe, pool=False)
+    result = safes_at_cap(with_flag_safes(data, args.safe))
     result["inputs"] = {"cap_table": args.cap_table, **result["inputs"]}
+    if notes:
+        result["notes"] = notes
     return result
 
 
@@ -686,7 +734,9 @@ def priced_round(data: dict) -> dict:
 
 
 def run_round(args: argparse.Namespace) -> dict:
-    data = with_flag_safes(load_cap_table(args.cap_table), args.safe)
+    data = load_cap_table(args.cap_table)
+    notes = cap_table_fraction_notes(data, args.safe, pool=args.pool_target is None)
+    data = with_flag_safes(data, args.safe)
     flags = {"pre_money": args.pre_money, "new_money": args.new_money, "pool_target_post": args.pool_target}
     overrides = {key: value for key, value in flags.items() if value is not None}
     if overrides:
@@ -695,6 +745,8 @@ def run_round(args: argparse.Namespace) -> dict:
         data["round"] = {**terms, **overrides}
     result = priced_round(data)
     result["inputs"] = {"cap_table": args.cap_table, **result["inputs"]}
+    if notes:
+        result["notes"] = notes
     return result
 
 
@@ -711,7 +763,7 @@ def parse_dated(text: str, kind: str) -> tuple[str, str, float]:
     name, month, amount = parts[0].strip(), parts[1].strip(), parts[2].strip()
     parse_month(month)
     try:
-        value = float(amount)
+        value = finite(amount)
     except ValueError:
         raise InputError(f"{kind} {name!r}: amount must be a number: {amount!r}") from None
     return name, month, value
@@ -825,11 +877,11 @@ def build_parser() -> Parser:
         return sub.add_parser(name, help=summary, description=summary[0].upper() + summary[1:] + ".", **kwargs)
 
     p = command("runway", "company runway and default alive, simulated month by month")
-    p.add_argument("--cash", type=float, required=True, help="cash in the bank now")
-    p.add_argument("--costs", type=float, required=True, help="monthly gross costs: net burn plus revenue")
-    p.add_argument("--revenue", type=float, default=0.0, help="current monthly revenue (default 0)")
-    p.add_argument("--revenue-growth", type=float, default=0.0, help="monthly revenue growth in percent, 5 for 5%%")
-    p.add_argument("--cost-growth", type=float, default=0.0, help="monthly cost growth in percent, 5 for 5%%")
+    p.add_argument("--cash", type=finite, required=True, help="cash in the bank now")
+    p.add_argument("--costs", type=finite, required=True, help="monthly gross costs: net burn plus revenue")
+    p.add_argument("--revenue", type=finite, default=0.0, help="current monthly revenue (default 0)")
+    p.add_argument("--revenue-growth", type=finite, default=0.0, help="monthly revenue growth in percent, 5 for 5%%")
+    p.add_argument("--cost-growth", type=finite, default=0.0, help="monthly cost growth in percent, 5 for 5%%")
     p.add_argument("--start", help="month 1 as YYYY-MM, usually the current month; needed for zero_cash_month")
     p.add_argument("--max-months", type=int, default=60, help="months to simulate (default 60)")
     p.add_argument(
@@ -840,42 +892,42 @@ def build_parser() -> Parser:
     p.set_defaults(func=run_runway)
 
     p = command("personal-runway", "how long savings last after quitting a job, keeping a buffer")
-    p.add_argument("--savings", type=float, required=True, help="personal savings now")
-    p.add_argument("--monthly-costs", type=float, required=True, help="personal monthly costs")
-    p.add_argument("--monthly-income", type=float, default=0.0, help="monthly side income (default 0)")
-    p.add_argument("--buffer-months", type=float, default=0.0, help="months of costs to keep untouched (default 0)")
+    p.add_argument("--savings", type=finite, required=True, help="personal savings now")
+    p.add_argument("--monthly-costs", type=finite, required=True, help="personal monthly costs")
+    p.add_argument("--monthly-income", type=finite, default=0.0, help="monthly side income (default 0)")
+    p.add_argument("--buffer-months", type=finite, default=0.0, help="months of costs to keep untouched (default 0)")
     p.add_argument("--start", help="month 1 as YYYY-MM, usually the current month; needed for buffer_reached_month")
     p.set_defaults(
         func=lambda a: personal_runway(a.savings, a.monthly_costs, a.monthly_income, a.buffer_months, a.start)
     )
 
     p = command("unit-economics", "LTV, LTV:CAC and CAC payback")
-    p.add_argument("--arpa", type=float, required=True, help="monthly revenue per account")
-    p.add_argument("--gross-margin", type=float, required=True, help="gross margin in percent, 80 for 80%%")
-    p.add_argument("--cac", type=float, required=True, help="cost to acquire one account")
-    p.add_argument("--churn", type=float, required=True, help="monthly churn in percent, 3 for 3%%")
+    p.add_argument("--arpa", type=finite, required=True, help="monthly revenue per account")
+    p.add_argument("--gross-margin", type=finite, required=True, help="gross margin in percent, 80 for 80%%")
+    p.add_argument("--cac", type=finite, required=True, help="cost to acquire one account")
+    p.add_argument("--churn", type=finite, required=True, help="monthly churn in percent, 3 for 3%%")
     p.set_defaults(func=lambda a: unit_economics(a.arpa, a.gross_margin, a.cac, a.churn))
 
     p = command("market-size", "bottom-up market size from accounts times annual price")
-    p.add_argument("--accounts", type=float, required=True, help="number of accounts in the market")
-    p.add_argument("--annual-price", type=float, required=True, help="price per account per year")
-    p.add_argument("--reachable", type=float, default=100.0, help="share reachable in percent (default 100)")
-    p.add_argument("--win-rate", type=float, default=100.0, help="share of reachable won in percent (default 100)")
+    p.add_argument("--accounts", type=finite, required=True, help="number of accounts in the market")
+    p.add_argument("--annual-price", type=finite, required=True, help="price per account per year")
+    p.add_argument("--reachable", type=finite, default=100.0, help="share reachable in percent (default 100)")
+    p.add_argument("--win-rate", type=finite, default=100.0, help="share of reachable won in percent (default 100)")
     p.set_defaults(func=lambda a: market_size(a.accounts, a.annual_price, a.reachable, a.win_rate))
 
     p = command(
         "round",
         "cap table after a priced round with post-money SAFEs converting",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="cap table JSON (options_pool, safes, round optional; SAFE cap and discount optional):\n"
-        + CAP_TABLE_SCHEMA,
+        epilog="cap table JSON (options_pool, safes, round optional; SAFE cap and discount optional; "
+        "discount and pool_target_post in percent, 20 for 20%):\n" + CAP_TABLE_SCHEMA,
     )
     p.add_argument("--cap-table", required=True, help="path to the cap table JSON")
-    p.add_argument("--pre-money", type=float, help="pre-money valuation; overrides round.pre_money")
-    p.add_argument("--new-money", type=float, help="amount raised in this round; overrides round.new_money")
+    p.add_argument("--pre-money", type=finite, help="pre-money valuation; overrides round.pre_money")
+    p.add_argument("--new-money", type=finite, help="amount raised in this round; overrides round.new_money")
     p.add_argument(
         "--pool-target",
-        type=float,
+        type=finite,
         help="unallocated pool after the round in percent of post-money, 10 for 10%%; overrides round.pool_target_post",
     )
     p.add_argument("--safe", action="append", help=SAFE_HELP)
@@ -885,17 +937,18 @@ def build_parser() -> Parser:
         "safes",
         "ownership once post-money SAFEs convert at their caps, before any priced round",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="cap table JSON (options_pool, safes optional; round ignored):\n" + CAP_TABLE_SCHEMA,
+        epilog="cap table JSON (options_pool, safes optional; round ignored; discount in percent, 20 for 20%):\n"
+        + CAP_TABLE_SCHEMA,
     )
     p.add_argument("--cap-table", required=True, help="path to the cap table JSON")
     p.add_argument("--safe", action="append", help=SAFE_HELP)
     p.set_defaults(func=run_safes)
 
     p = command("model", "monthly operating model with dated hires and one-off costs, written to CSV")
-    p.add_argument("--cash", type=float, required=True, help="cash in the bank now")
-    p.add_argument("--revenue", type=float, default=0.0, help="current monthly revenue (default 0)")
-    p.add_argument("--revenue-growth", type=float, default=0.0, help="monthly revenue growth in percent, 5 for 5%%")
-    p.add_argument("--costs", type=float, required=True, help="monthly base costs, flat")
+    p.add_argument("--cash", type=finite, required=True, help="cash in the bank now")
+    p.add_argument("--revenue", type=finite, default=0.0, help="current monthly revenue (default 0)")
+    p.add_argument("--revenue-growth", type=finite, default=0.0, help="monthly revenue growth in percent, 5 for 5%%")
+    p.add_argument("--costs", type=finite, required=True, help="monthly base costs, flat")
     p.add_argument("--months", type=int, default=24, help="months to model (default 24)")
     p.add_argument("--start", required=True, help="month 1 as YYYY-MM, usually the current month")
     p.add_argument("--hire", action="append", help="repeatable 'role:YYYY-MM:monthly_cost', cost runs from that month")
@@ -911,8 +964,7 @@ def fraction_warnings(args: argparse.Namespace) -> list[str]:
     for dest in PERCENT_FLAGS:
         value = getattr(args, dest, None)
         if value is not None and 0 < value < 1:
-            flag, meant = dest.replace("_", "-"), f"{100 * value:g}"
-            notes.append(f"--{flag} {value:g} is read as {value:g}%; for {meant}% pass {meant}.")
+            notes.append(fraction_note(f"--{dest.replace('_', '-')}", value))
     return notes
 
 
@@ -934,4 +986,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8", errors=getattr(sys.stdout, "errors", None) or "strict")
+        sys.stderr.reconfigure(encoding="utf-8", errors=getattr(sys.stderr, "errors", None) or "strict")
     sys.exit(main())

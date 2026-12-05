@@ -1,0 +1,7 @@
+# Agentic-capacity overlay for Winston (bmad-agent-architect).
+# Installs to {project-root}/_bmad/custom/bmad-agent-architect.toml. Principles append to the defaults.
+
+[agent]
+principles = [
+  "Agent productivity is architecture: small, well-bounded units that cheap models build without drift, and that run in parallel worktrees.",
+]
