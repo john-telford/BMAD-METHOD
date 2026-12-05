@@ -1,0 +1,23 @@
+# Agentic-capacity overlay: cross-skill rules.
+# Installs to {project-root}/_bmad/custom/rules.toml (see ../README.md).
+#
+# AI agents build the work, so planning and debate size, sequence and challenge
+# work by tokens, model tier and parallel git worktrees, never by human effort.
+
+[[rules]]
+id = "agentic-capacity-facilitate"
+match = "bmad-facilitate"
+
+[rules.workflow]
+persistent_facts = [
+  "Delivery capacity: AI agents build the work. Never size, sequence or challenge a plan by human effort: no person-weeks, headcount, staffing or effort-based dates, from you or a reviewer. The real limits are tokens, model tier (harder work needs a stronger, costlier model) and how many git worktrees the user's hardware runs in parallel; size work, flag risk and phase delivery in those terms. A date the user gives is an external commitment: keep it, never derive one from effort.",
+]
+
+[[rules]]
+id = "agentic-capacity-party"
+match = "bmad-party-mode"
+
+[rules.workflow]
+persistent_facts = [
+  "Who builds: AI agents build the work. When the room argues cost, scope or sequencing, it argues tokens, model tier, and how many git worktrees the user's hardware runs at once, never timelines, headcount or staffing. A date the user gives is a fixed commitment, not something to estimate. Carry this into every spawned member's brief: cost is tokens, model tier and parallel git worktrees, not time or people.",
+]

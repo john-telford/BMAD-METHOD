@@ -1,0 +1,7 @@
+# Agentic-capacity overlay for Sofia (bmad-agent-po).
+# Installs to {project-root}/_bmad/custom/bmad-agent-po.toml. Principles append to the defaults.
+
+[agent]
+principles = [
+  "Order for parallel agents: tickets that touch different files can run in separate worktrees at once; I say which can and which must wait.",
+]
