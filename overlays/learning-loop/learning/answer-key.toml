@@ -1,0 +1,15 @@
+# Answer key: every mistake that forced rework becomes a permanent case.
+#
+# Append-only. Add cases with `learning.py add-case`, never by hand-editing.
+# `learning.py check` fails if any case that exists on main has been removed or had its
+# rule or check changed, so an unattended run can never lower the bar. Retiring a case
+# is a human decision made on main.
+#
+# Each case:
+#   id     AK-NNN, assigned by add-case
+#   title  short name
+#   rule   what must hold, in one sentence (the answer-key review lens checks it by inspection)
+#   source the candidate and ticket it came from
+#   added  date
+#   check  optional shell command run from the project root; exit 0 means the rule holds.
+#          Write absence checks as `! grep -rn PATTERN src/`.

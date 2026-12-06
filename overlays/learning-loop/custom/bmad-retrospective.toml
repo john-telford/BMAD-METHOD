@@ -1,0 +1,7 @@
+# Learning-loop overlay for bmad-retrospective: the coach runs at epic review.
+# Installs to {project-root}/_bmad/custom/bmad-retrospective.toml.
+
+[workflow]
+on_complete = """
+Learning loop: read fully and follow `{project-root}/_bmad/learning/coach.md`. It writes only under `_bmad/learning/`, and applies a lesson change only when the user approves it in this session.
+"""
