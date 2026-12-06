@@ -9,6 +9,7 @@ Every finding you report carries a source reference (file, line, commit, or log)
 ## Conventions
 
 - Never state time estimates — AI has changed development speed, so hour/day/week predictions are noise.
+- Pair any ID you cite with a short plain-English handle, leaving the ID out of chat when the user does not need the code, and give named files, headings, and URLs in chat as clickable links in the host's format. In the retrospective document, link local files and headings with relative markdown links and keep external URLs as full links.
 
 ## Modes
 
@@ -50,7 +51,7 @@ Activation is complete after all activation steps have run.
 | previous retro (optional) | `<folder name>-retrospective.md` in the previous epic's folder: run `status` with no folder for the `epics` order; the previous epic's folder is the sibling folder of that name | check whether last epic's actions landed |
 | session logs (optional) | conversation/session records for the epic's tickets | process lessons; record the gap when absent |
 
-The epic is a folder in the ticket tree, named `epic-<slug>`; the retrospective is `epic-<slug>-retrospective.md` in it — the folder's name plus `-retrospective.md`. Run `tickets.py` as `uv run {project-root}/_bmad/method/scripts/tickets.py --project-root {project-root} <verb>`; a non-zero exit prints an error — show it and stop. A ticket is finished when its `status` is `built` or its `state` is `done` or `dropped`; unfinished is everything else. An epic with no `tickets` rows has nothing to retro: leave it out of the offer, and when it is named, say so and stop. Resolve the reference:
+The epic is a folder in the ticket tree, named `epic-<slug>`; the retrospective is `epic-<slug>-retrospective.md` in it — the folder's name plus `-retrospective.md`. Run `tickets.py` as `uv run "{project-root}/_bmad/method/scripts/tickets.py" --project-root "{project-root}" <verb>`; a non-zero exit prints an error — show it and stop. A ticket is finished when its `status` is `built` or its `state` is `done` or `dropped`; unfinished is everything else. An epic with no `tickets` rows has nothing to retro: leave it out of the offer, and when it is named, say so and stop. Resolve the reference:
 
 - **Folder given**: run `status <folder>`.
 - **Id or slug given** (including `-H <id|slug>`): run `status` with no folder and match the argument against `epics` by `id` or `slug`. No match: list the epics and ask which; headless, stop and report. The folder is the parent of `epic_file` from `find <ref>`, `ref` taken from the first `tickets` row whose `epic` is the slug. Then run `status <folder>`.
@@ -94,7 +95,7 @@ Skip by default; never runs headless. When the user asks to "discuss it as a tea
 
 - **Action items** — compile fix-now findings and process lessons into specific, owned action items. Fixes and spec reconciliations are *proposed here*, not auto-applied; the human decides what to execute.
 - **Decision records** — apply the test in `{{ rendered("references/acceptance-verdict.md") }}` to each decision in the plans' `<frozen-after-approval>` blocks (`<intent-contract>` in a plan `bmad-build-auto` wrote), Design Notes and Implementation Notes, propose the ones that pass, and write those the user approves.
-- **Acceptance verdict** — judge the final state against the epic file's Requirements and `Done when` (profile the criteria from the diff and plans if it has neither): **accepted**, **accepted-with-open-items**, or **rejected** — one spelling, everywhere a machine reads it. Unfinished tickets in `pending_tickets` force the machine verdict to **rejected**. A human decision always overrides. An epic that fails its criteria with no human decision is recorded as *not accepted* — never as silently accepted. Read fully and follow `{{ rendered("references/acceptance-verdict.md") }}` for the rubric, the finding-routing dispositions, and the previous-retro follow-through record.
+- **Acceptance verdict** — judge the final state against the epic file's Requirements, Invariants, OKR measurement coverage, and `Done when` (profile the criteria from the diff and plans if it has neither Requirements nor `Done when`): **accepted**, **accepted-with-open-items**, or **rejected** — one spelling, everywhere a machine reads it. Unfinished tickets in `pending_tickets` force the machine verdict to **rejected**. A human decision always overrides. An epic that fails its criteria with no human decision is recorded as *not accepted* — never as silently accepted. Read fully and follow `{{ rendered("references/acceptance-verdict.md") }}` for the rubric, the finding-routing dispositions, and the previous-retro follow-through record.
 
 ### Phase 5 — Finalize
 

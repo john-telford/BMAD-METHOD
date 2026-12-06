@@ -493,7 +493,7 @@ def run(project_root: str, strict: bool = False, verbose: bool = False) -> int:
             f"**{len(files)} files scanned, {total_refs} references checked, "
             f"{broken_refs + total_leaks} issues found**\n"
         )
-        with open(step_summary, "a", encoding="utf-8") as f:
+        with open(step_summary, "a", encoding="utf-8", newline="\n") as f:
             f.write(summary)
 
     return 1 if has_issues and strict else 0
@@ -510,6 +510,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     if sys.platform == "win32":
         # Piped output on Windows defaults to a legacy code page, not UTF-8.
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors=getattr(sys.stdout, "errors", None) or "strict")
+        sys.stderr.reconfigure(encoding="utf-8", errors=getattr(sys.stderr, "errors", None) or "strict")
     sys.exit(main())

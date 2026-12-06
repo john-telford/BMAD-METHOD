@@ -7,6 +7,8 @@
 
 Every subcommand prints one JSON object to stdout; diagnostics go to stderr.
 Exit codes: 0 = done or clean, 1 = check failures, 2 = usage or input error.
+`--project-root DIR`, the project with BMad set up, goes before the subcommand; it defaults to the
+current folder.
 
 Subcommands:
   outline SOURCE [--depth N] [--from L --to L] [--ids]
@@ -52,7 +54,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-import yaml
+sys.dont_write_bytecode = True  # Keep cache files out of the installed scripts tree.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import frontmatter  # noqa: E402
 
 PLAN_HELP = """Plan JSON:
   {
@@ -104,17 +109,53 @@ def fail(msg: str) -> int:
     return emit({"ok": False, "error": msg}, 2)
 
 
+def read_doc(path: Path) -> tuple[list[str], str, bool]:
+    """A file's lines, its line ending and whether it ends with one.
+
+    Lines break only at the file's line ending: `\\r\\n` when every line ends so, else `\\n`. A form feed,
+    a lone `\\r` or a Unicode line separator stays inside its line, so line numbers match `grep -n` and
+    the lines join back into the file byte for byte.
+    """
+    with path.open(encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    eol = "\r\n" if "\r\n" in text and text.count("\r\n") == text.count("\n") else "\n"
+    lines = text.split(eol)
+    final = text.endswith(eol)
+    if final or not text:
+        lines.pop()
+    return lines, eol, final
+
+
 def read_lines(path: Path) -> list[str]:
-    return path.read_text(encoding="utf-8").splitlines()
+    """A file's lines for reading what they say: a `\\r` a mixed-ending file leaves at a line's end is dropped.
+    Code that copies or compares bytes uses `read_doc`."""
+    return [line.removesuffix("\r") for line in read_doc(path)[0]]
+
+
+def write_doc(path: Path, lines: list[str], eol: str = "\n", final: bool = True) -> None:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(eol.join(lines) + (eol if final and lines else ""))
+
+
+def write_text_in(path: Path, text: str, eol: str = "\n") -> None:
+    """Text in `eol` on every platform; `Path.write_text` would use the platform's line ending."""
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text.replace("\r\n", "\n").replace("\n", eol))
+
+
+def eol_of(path: Path) -> str:
+    """The line ending a generated file already uses, LF when it does not exist yet."""
+    return read_doc(path)[1] if path.is_file() else "\n"
 
 
 def frontmatter_end(lines: list[str]) -> int:
     """Number of lines taken by YAML frontmatter at the top (0 when none)."""
-    if lines and lines[0].strip() == "---":
-        for i in range(1, len(lines)):
-            if lines[i].strip() == "---":
-                return i + 1
-    return 0
+    text = "\n".join(lines)
+    try:
+        _, body = frontmatter.split(text)
+    except ValueError:
+        return 0
+    return len(text[: len(text) - len(body)].splitlines())
 
 
 def block_spans(lines: list[str]) -> list[tuple[int, int, str]]:
@@ -321,8 +362,7 @@ def shard_header(s: dict, group: str, main_name: str) -> list[str]:
     data = {"part_of": f"./{main_name}", "title": s["title"], "summary": s["summary"], "group": group}
     if s.get("related"):
         data["related"] = [f"./{plain_name(x)}" for x in s["related"]]
-    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1_000_000)
-    return ["---", *text.splitlines(), "---", ""]
+    return [*frontmatter.dump(data).splitlines(), ""]
 
 
 def body_start(lines: list[str]) -> int:
@@ -338,17 +378,24 @@ def shards_in(folder: Path, main: Path) -> tuple[list[dict], list[dict]]:
     for p in sorted(folder.glob("*.md")):
         if p.name == main.name:
             continue
-        lines = read_lines(p)
-        n = frontmatter_end(lines)
-        if not n:
+        raw_text = p.read_text(encoding="utf-8-sig")
+        if not re.match(r"\A---[ \t]*(?:\r?\n|\Z)", raw_text):
             continue
         try:
-            data = yaml.safe_load("\n".join(lines[1 : n - 1])) or {}
-        except yaml.YAMLError as e:
-            first = str(e).splitlines()[0]
-            broken.append({"check": "frontmatter", "file": p.name, "text": f"frontmatter does not parse: {first}"})
+            block, _ = frontmatter.split(raw_text)
+        except ValueError as e:
+            if re.search(r"(?m)^\s*part_of\s*:", raw_text):
+                first = str(e).splitlines()[0]
+                broken.append({"check": "frontmatter", "file": p.name, "text": f"frontmatter does not parse: {first}"})
             continue
-        part_of = data.get("part_of") if isinstance(data, dict) else None
+        try:
+            data = frontmatter.load(block)
+        except ValueError as e:
+            if re.search(r"(?m)^\s*part_of\s*:", block):
+                first = str(e).splitlines()[0]
+                broken.append({"check": "frontmatter", "file": p.name, "text": f"frontmatter does not parse: {first}"})
+            continue
+        part_of = data.get("part_of")
         if not isinstance(part_of, str) or plain_name(part_of) != main.name:
             continue
         related = data.get("related") or []
@@ -363,6 +410,28 @@ def shards_in(folder: Path, main: Path) -> tuple[list[dict], list[dict]]:
             }
         )
     return found, broken
+
+
+def has_sub_map_header(path: Path, main_name: str) -> bool:
+    """True when `path` is a frontmatter-less page bearing shard-pro's sub-map header."""
+    if (
+        path.name.casefold() in {main_name.casefold(), LOOKUP_FILE.casefold(), MANIFEST.casefold()}
+        or not path.is_file()
+    ):
+        return False
+    lines = read_lines(path)
+    if len(lines) < 3 or frontmatter_end(lines):
+        return False
+    if not lines[0].startswith("# ") or lines[1].strip():
+        return False
+    return lines[2].startswith("Part of [") and lines[2].endswith(f"](./{main_name}).")
+
+
+def is_sub_map(path: Path, main_name: str) -> bool:
+    """True only when `path` is a frontmatter-less, unmodified sub-map page generated by shard-pro."""
+    if not has_sub_map_header(path, main_name):
+        return False
+    return all(MAP_LINE.match(line) for line in read_lines(path)[3:] if line.strip())
 
 
 def read_map(folder: Path, main: Path) -> tuple[list[dict], list[str]]:
@@ -386,7 +455,14 @@ def read_map(folder: Path, main: Path) -> tuple[list[dict], list[str]]:
             title, target, summary = m.groups()
             page = folder / target
             plain = "/" not in target and "\\" not in target
-            if top and plain and target.startswith("map-") and page.exists() and not frontmatter_end(read_lines(page)):
+            if (
+                top
+                and plain
+                and target.startswith("map-")
+                and target.casefold() != main.name.casefold()
+                and page.exists()
+                and not frontmatter_end(read_lines(page))
+            ):
                 pages.append(target)
                 walk(page, title, False)
                 continue
@@ -410,7 +486,7 @@ def main_text(plan: dict, front: list[str], folder: Path, has_lookup: bool) -> t
     subs, short = {}, list(lookup)
     for g in plan["groups"]:
         name, k = f"map-{slug(g['heading'])}.md", 2
-        while name in subs:
+        while name in subs or name.casefold() == f"{folder.name}.md".casefold():
             name, k = f"map-{slug(g['heading'])}-{k}.md", k + 1
         about = g.get("summary") or "; ".join(s["title"] for s in g["shards"][:3])
         short.append(f"- [{g['heading']}](./{name}) — {len(g['shards'])} shards: {about}")
@@ -503,7 +579,7 @@ def clashes(plan: dict, folder: Path, src: Path) -> str | None:
 
 def cmd_build(args) -> int:
     plan_path = Path(args.plan).resolve()
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
     src = Path(plan.get("source", ""))
     folder = Path(plan.get("folder", "")).resolve()
     if (folder / ".source" / src.name).is_file():
@@ -511,7 +587,7 @@ def cmd_build(args) -> int:
         src = folder / ".source" / src.name
     if not src.is_file():
         return fail(f"source not found: {src}")
-    lines = read_lines(src)
+    lines, eol, final = read_doc(src)
     if toc_lines(lines):
         return fail(
             f"{src.name} carries a shard-pro contents list; remove it with `toc {src} --remove`, then outline and plan again"
@@ -540,18 +616,20 @@ def cmd_build(args) -> int:
             a = max(s["start"], fm + 1)
             header = shard_header(s, g["heading"], f"{folder.name}.md")
             body = lines[a - 1 : s["end"]]
-            (folder / s["file"]).write_text("\n".join(header + body) + "\n", encoding="utf-8")
+            # Only the shard that ends the source may end without a newline, as the source does.
+            write_doc(folder / s["file"], header + body, eol, final or s["end"] < len(lines))
             written.append({"file": s["file"], "chars": sum(len(x) + 1 for x in body)})
     has_lookup = bool(plan.get("lookup"))
     text, subs = main_text(plan, front, folder, has_lookup)
     main = folder / f"{folder.name}.md"
-    main.write_text(text, encoding="utf-8")
+    # The main file and sub-maps in the shards' line ending, the manifest LF, the same on every platform.
+    write_text_in(main, text, eol)
     for name, body in subs.items():
-        (folder / name).write_text(body, encoding="utf-8")
+        write_text_in(folder / name, body, eol)
     plan["source"] = f".source/{src.name}"
     plan["frontmatter_lines"] = fm
     plan["sub_maps"] = sorted(subs)
-    (folder / MANIFEST).write_text(json.dumps(plan, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_text_in(folder / MANIFEST, json.dumps(plan, indent=1, ensure_ascii=False) + "\n")
     if src.exists() and src.resolve() != main.resolve() and src.resolve().parent != store.resolve():
         src.unlink()
     lookup = write_lookup(folder, plan) if has_lookup else None
@@ -599,8 +677,9 @@ def listed_homes(path: Path) -> dict[str, set[str]]:
     return {m.group(1): set(re.findall(r"\]\(\./([^)]+)\)", m.group(2))) for m in rows if m}
 
 
-def write_lookup(folder: Path, plan: dict) -> dict:
-    shards, _ = shards_in(folder, folder / f"{folder.name}.md")
+def write_lookup(folder: Path, plan: dict, shards: list[dict] | None = None) -> dict:
+    if shards is None:
+        shards, _ = shards_in(folder, folder / f"{folder.name}.md")
     homes = lookup_homes(folder, shards, re.compile(plan["lookup"]))
     rows = [
         f"| {i} | {', '.join(f'[{Path(f).stem}](./{f})' for f in fs)} |"
@@ -614,7 +693,7 @@ def write_lookup(folder: Path, plan: dict) -> dict:
         "| Identifier | Shard |",
         "|---|---|",
     ] + rows
-    (folder / LOOKUP_FILE).write_text("\n".join(text) + "\n", encoding="utf-8")
+    write_text_in(folder / LOOKUP_FILE, "\n".join(text) + "\n", eol_of(folder / f"{folder.name}.md"))
     return {"identifiers": len(homes), "in_several_shards": sorted(i for i, fs in homes.items() if len(fs) > 1)}
 
 
@@ -629,7 +708,17 @@ def cmd_lookup(args) -> int:
         return fail(f"no {MANIFEST} in {folder}")
     if not plan.get("lookup"):
         return fail("the plan has no lookup pattern")
-    return emit({"ok": True} | write_lookup(folder, plan))
+    main = folder / f"{folder.name}.md"
+    shards, broken = shards_in(folder, main)
+    if broken:
+        names = ", ".join(b["file"] for b in broken)
+        return fail(f"cannot regenerate {LOOKUP_FILE}: frontmatter does not parse in {names}")
+    if not shards:
+        msg = f"no shards in {folder.name}/: no file's frontmatter has part_of: ./{main.name}"
+        if any("header_lines" in s for s in all_shards(plan)):
+            msg += " (shards appear to use the earlier pre-frontmatter format)"
+        return fail(msg)
+    return emit({"ok": True} | write_lookup(folder, plan, shards))
 
 
 def cmd_map(args) -> int:
@@ -667,14 +756,41 @@ def cmd_map(args) -> int:
         "groups": [{"heading": h, "summary": about.get(h), "shards": ss} for h, ss in groups.items()],
     }
     text, subs = main_text(layout, current[:fm], folder, bool(plan.get("lookup")))
-    main.write_text(text, encoding="utf-8")
-    for old in (set(pages) | set(plan.get("sub_maps", []))) - set(subs):
-        (folder / old).unlink(missing_ok=True)
+    protected_cf = {
+        main.name.casefold(),
+        LOOKUP_FILE.casefold(),
+        MANIFEST.casefold(),
+        *(n.casefold() for n in by_file),
+        *(n.casefold() for n in unread),
+    }
+    manifest_subs_cf = {n.casefold() for n in plan.get("sub_maps", [])}
+    owned = {
+        name
+        for name in set(pages) | set(plan.get("sub_maps", []))
+        if name.casefold() not in protected_cf
+        and (
+            (name.casefold() in manifest_subs_cf and has_sub_map_header(folder / name, main.name))
+            or is_sub_map(folder / name, main.name)
+        )
+    }
+    owned_cf = {n.casefold() for n in owned}
+    for name in sorted(subs):
+        if (folder / name).exists() and name.casefold() not in owned_cf:
+            return fail(
+                f"sub-map {name} would overwrite a file in {folder.name}/ that shard-pro did not generate; "
+                "rename the file or the group"
+            )
+    eol = eol_of(main)
+    write_text_in(main, text, eol)
+    subs_cf = {n.casefold() for n in subs}
+    for old in owned:
+        if old.casefold() not in subs_cf:
+            (folder / old).unlink(missing_ok=True)
     for name, body in subs.items():
-        (folder / name).write_text(body, encoding="utf-8")
+        write_text_in(folder / name, body, eol)
     if plan:
         plan["sub_maps"] = sorted(subs)
-        (folder / MANIFEST).write_text(json.dumps(plan, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        write_text_in(folder / MANIFEST, json.dumps(plan, indent=1, ensure_ascii=False) + "\n")
     out = {
         "ok": not broken,
         "main": str(main),
@@ -687,12 +803,18 @@ def cmd_map(args) -> int:
     return emit(out, 1 if broken else 0)
 
 
-def join_difference(folder: Path, plan: dict, source: list[str]) -> int | None:
-    """First source line the built shards no longer reproduce, or None when they join back exactly."""
+def join_difference(folder: Path, plan: dict, source: list[str], eol: str = "\n", final: bool = True) -> int | None:
+    """First source line the built shards no longer reproduce, or None when they join back byte for byte."""
     joined = source[: plan.get("frontmatter_lines", 0)]
     for s in all_shards(plan):
         if (folder / s["file"]).exists():
-            joined += body_lines(folder / s["file"])
+            lines, shard_eol, shard_final = read_doc(folder / s["file"])
+            if lines and shard_eol != eol:
+                return len(joined) + 1  # same text, other line endings: not the source's bytes
+            joined += lines[body_start(lines) :]
+            # A shard ends with a newline, except the last when the source does not: anything else changes the bytes.
+            if lines and shard_final != (final or len(joined) < len(source)):
+                return min(len(joined), len(source))
     if joined == source:
         return None
     return next(
@@ -706,7 +828,7 @@ def edits_since_build(folder: Path, plan: dict) -> str | None:
     source = folder / plan["source"]
     if not source.exists():
         return None
-    first = join_difference(folder, plan, read_lines(source))
+    first = join_difference(folder, plan, *read_doc(source))
     if first is not None:
         return f"the shards were edited after build (they differ from the source at line {first})"
     cut = {
@@ -730,7 +852,7 @@ def edits_since_build(folder: Path, plan: dict) -> str | None:
 
 def load_manifest(folder: Path) -> dict | None:
     p = folder / MANIFEST
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8-sig")) if p.exists() else None
 
 
 def toc_block(entries: list[dict], offset: int) -> list[str]:
@@ -809,10 +931,10 @@ def sidecar(path: Path) -> Path:
 
 def cmd_toc(args) -> int:
     path = Path(args.file).resolve()
-    raw = read_lines(path)
+    raw, eol, final = read_doc(path)
     body = strip_toc(raw)
     if args.plan:
-        plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+        plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
         items = [
             {"start": s.get("start"), "title": s.get("title"), "group": g.get("heading")}
             for g in plan.get("groups", [])
@@ -829,20 +951,20 @@ def cmd_toc(args) -> int:
                 )
             prev = e["start"]
     elif args.remove:
-        path.write_text("\n".join(body) + "\n", encoding="utf-8")
+        write_doc(path, body, eol, final)
         sidecar(path).unlink(missing_ok=True)
         return emit({"ok": True, "file": str(path), "removed": len(raw) - len(body)})
     else:
         if not sidecar(path).exists():
             return fail("no shard-pro contents list for this file; pass --plan to create one")
         # Each section is re-found by the text of its first line, which survives edits elsewhere.
-        stored = json.loads(sidecar(path).read_text(encoding="utf-8"))
-        twice = ambiguous_anchors(stored, body)
+        stored = json.loads(sidecar(path).read_text(encoding="utf-8-sig"))
+        twice = ambiguous_anchors(stored, [x.removesuffix("\r") for x in body])
         if twice:
             return emit({"ok": False, "file": str(path), "ambiguous": twice}, 1)
         items, pos, lost, added = [], 0, [], []
         for item in stored:
-            idx = next((i for i in range(pos, len(body)) if body[i] == item["anchor"]), None)
+            idx = next((i for i in range(pos, len(body)) if body[i].removesuffix("\r") == item["anchor"]), None)
             if idx is None:
                 lost.append(item)
                 continue
@@ -882,13 +1004,13 @@ def cmd_toc(args) -> int:
             e["start"] += 1
     for i, e in enumerate(items):
         e["end"] = items[i + 1]["start"] - 1 if i + 1 < len(items) else len(body)
-    anchors = [body[e["start"] - 1] for e in items]
+    anchors = [body[e["start"] - 1].removesuffix("\r") for e in items]
     block = toc_block(items, 0)
     block = toc_block(items, len(block) + 1)
     new = body[:at] + [""] + block + body[at:]
-    path.write_text("\n".join(new) + "\n", encoding="utf-8")
+    write_doc(path, new, eol, final)
     side = [{"anchor": a, "title": e["title"], "group": e.get("group")} for a, e in zip(anchors, items, strict=True)]
-    sidecar(path).write_text(json.dumps(side, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_text_in(sidecar(path), json.dumps(side, indent=1, ensure_ascii=False) + "\n")
     end = at + 1 + len(block)
     out = {"ok": True, "file": str(path), "entries": len(items), "list_ends_at_line": end, "fits_window": end <= WINDOW}
     if not args.plan and added:
@@ -906,7 +1028,7 @@ def check_toc(path: Path) -> tuple[list, list]:
     side = sidecar(path)
     if TOC_START not in [x.strip() for x in lines] or not side.exists():
         return [{"check": "contents", "file": path.name, "text": "no shard-pro contents list"}], []
-    stored = json.loads(side.read_text(encoding="utf-8"))
+    stored = json.loads(side.read_text(encoding="utf-8-sig"))
     end = next((i for i, x in enumerate(lines, 1) if x.strip() == TOC_END), None)
     if end is None:
         return [
@@ -1086,11 +1208,11 @@ def check_folder(folder: Path, rebuild: bool) -> tuple[list, list]:
             )
         return fails, warns
     source_path = folder / plan["source"]
-    source = read_lines(source_path) if source_path.exists() else None
+    source, eol, final = read_doc(source_path) if source_path.exists() else (None, "\n", True)
     if source is None:
         fails.append({"check": "source", "file": plan["source"], "text": "the frozen original is missing"})
     if rebuild and source is not None:
-        first = join_difference(folder, plan, source)
+        first = join_difference(folder, plan, source, eol, final)
         if first is not None:
             fails.append(
                 {
@@ -1168,6 +1290,7 @@ def cmd_check(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--project-root", type=Path, default=None, help="optional project folder; kept for compatibility")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("outline", help="measure a text file and propose a cut")
     p.add_argument("source")
@@ -1206,6 +1329,7 @@ def main(argv: list[str] | None = None) -> int:
         "--all", action="store_true", help="check every sharded folder and contents list under the target folder"
     )
     args = ap.parse_args(argv)
+
     try:
         return {
             "outline": cmd_outline,
@@ -1220,4 +1344,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8", errors=getattr(sys.stdout, "errors", None) or "strict")
+        sys.stderr.reconfigure(encoding="utf-8", errors=getattr(sys.stderr, "errors", None) or "strict")
     sys.exit(main())
