@@ -164,6 +164,7 @@ def test_candidates_resolve_and_summary(project: Path) -> None:
     assert "| High+medium findings per story | 2.00 | — |" in summary
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="install.sh is a POSIX shell script")
 def test_installer_appends_rules_and_never_overwrites_learning(tmp_path: Path) -> None:
     custom = tmp_path / "_bmad" / "custom"
     custom.mkdir(parents=True)

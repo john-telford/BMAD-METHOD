@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -206,6 +207,19 @@ def load_cases(text: str) -> list[dict]:
     return tomllib.loads(text).get("case", []) if text.strip() else []
 
 
+def shell_argv(command: str) -> list[str]:
+    """Checks are POSIX shell. On Windows, use Git for Windows' bash, not cmd.exe or WSL."""
+    if sys.platform != "win32":
+        return ["/bin/sh", "-c", command]
+    git_exe = shutil.which("git")
+    # git.exe sits in <Git>\cmd or <Git>\mingw64\bin; bash.exe in <Git>\bin
+    candidates = [Path(git_exe).resolve().parents[n] / "bin" / "bash.exe" for n in (1, 2)] if git_exe else []
+    for bash in candidates:
+        if bash.exists():
+            return [str(bash), "-c", command]
+    raise SystemExit("check: answer-key checks need Git for Windows' bash on Windows")
+
+
 def default_base(root: Path) -> str | None:
     for ref in ("origin/HEAD", "origin/main", "main", "origin/master", "master"):
         base = git(root, "merge-base", "HEAD", ref)
@@ -251,7 +265,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         if not command:
             continue
         ran += 1
-        result = subprocess.run(command, shell=True, cwd=root, capture_output=True, text=True, timeout=args.timeout)
+        result = subprocess.run(shell_argv(command), cwd=root, capture_output=True, text=True, timeout=args.timeout)
         if result.returncode != 0:
             out = (result.stdout + result.stderr).strip().splitlines()[:5]
             failures.append(f"{case.get('id')} {case.get('title', '')}: check failed\n    " + "\n    ".join(out))
