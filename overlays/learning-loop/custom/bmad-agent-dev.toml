@@ -1,0 +1,18 @@
+# Learning-loop overlay for Amelia (bmad-agent-dev): epic mode for unattended batches.
+# Installs to {project-root}/_bmad/custom/bmad-agent-dev.toml.
+#
+# The human approves stories before the batch and reviews the whole epic, as one pull
+# request, after it. Between those gates the batch runs alone, so it stops early rather
+# than let one bad story spread into the ones built on it.
+
+[workflow]
+unattended_before = """
+Epic mode (learning loop). The user approves each story before the batch and reviews the whole epic, as one pull request, after it.
+
+- Every ticket of the epic builds on one branch. If the working tree is on the default branch, create and switch to `epic/<epic-slug>` from it before the first run, and say so.
+- Stop the batch, and start no further ticket, when a run ends `blocked`, or when a ticket still has `followup_review_recommended: true` after its follow-up pass. Later stories build on earlier ones, so one bad story must not spread. Report the ticket, the reason and what clears it.
+"""
+
+unattended_after = """
+When nothing is left to start because every ticket of the epic is `built`, the epic is ready for the user's review. Run `uv run {project-root}/_bmad/learning/scripts/learning.py --project-root {project-root} summary --epic <epic-slug>` and include its table in your report. Then tell the user the two steps left: run the retrospective, whose coach step proposes learning changes for their approval, then push the epic branch and open one pull request for the whole epic, with the retrospective and the summary table as its description. Do not push.
+"""

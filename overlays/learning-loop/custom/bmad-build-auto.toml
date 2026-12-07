@@ -1,0 +1,38 @@
+# Learning-loop overlay for bmad-build-auto (the unattended worker).
+# Installs to {project-root}/_bmad/custom/bmad-build-auto.toml.
+#
+# - Plans carry approved lessons and end verification with the answer-key check.
+# - A new "answer-key" review lens checks every permanent case by inspection.
+# - On Complete records the run's metrics and rework findings, committing only _bmad/learning/.
+
+[workflow]
+persistent_facts = [
+  "file:{project-root}/_bmad/learning/lessons.md",
+  "Learning loop: when you write the plan, carry every lesson loaded above that applies to this story into the plan body as a boundary or an example, and make the last command in `## Verification` `uv run {project-root}/_bmad/learning/scripts/learning.py --project-root {project-root} check`. A failing case is a defect in this change: fix the code, never the answer key. Never edit anything under `{project-root}/_bmad/learning/`; only `learning.py record` at On Complete writes there.",
+]
+
+on_complete = """
+Learning loop: when `{plan_file}` is known and exists, run `uv run {project-root}/_bmad/learning/scripts/learning.py --project-root {project-root} record {plan_file}`. It appends this run's metrics and any rework findings to `_bmad/learning/` and commits only those files. It never changes this run's status: if it fails, name the failure in your final message and exit as you would have.
+"""
+
+[[workflow.quick_lenses]]
+id = "answer-key"
+name = "Answer Key"
+instruction = """
+Launch a context-free subagent with this prompt:
+Read `{project-root}/_bmad/learning/answer-key.toml`. Each `[[case]]` is a mistake this project made before and must never make again; its `rule` says what must hold. Then read the unified diff at `{diff_file}` — it is the change under review.
+For each case whose rule the diff could touch, decide whether the diff breaks it. Report only broken rules. Each finding starts with the case id, then the location, what the diff does, and the evidence from the diff and the surrounding code. If the file has no cases, or the diff breaks none, reply exactly `No findings.`
+Output a Markdown list of findings only — no severity, priority, or ranking.
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+"""
+
+[[workflow.thorough_lenses]]
+id = "answer-key"
+name = "Answer Key"
+instruction = """
+Launch a context-free subagent with this prompt:
+Read `{project-root}/_bmad/learning/answer-key.toml`. Each `[[case]]` is a mistake this project made before and must never make again; its `rule` says what must hold. Then read the unified diff at `{diff_file}` — it is the change under review.
+For each case whose rule the diff could touch, decide whether the diff breaks it. Report only broken rules. Each finding starts with the case id, then the location, what the diff does, and the evidence from the diff and the surrounding code. If the file has no cases, or the diff breaks none, reply exactly `No findings.`
+Output a Markdown list of findings only — no severity, priority, or ranking.
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+"""

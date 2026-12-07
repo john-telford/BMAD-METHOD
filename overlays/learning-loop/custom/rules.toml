@@ -1,0 +1,24 @@
+
+# --- learning-loop overlay (begin) ---
+# Approved lessons reach story writing and interactive builds, so known pitfalls are
+# named before an unattended run ever starts.
+
+[[rules]]
+id = "learning-loop-stories"
+match = "bmad-agent-po"
+
+[rules.agent]
+persistent_facts = [
+  "file:{project-root}/_bmad/learning/lessons.md",
+  "Learning loop: when you write or review a story, check the lessons loaded above and name any that applies in the story's notes as a known pitfall, so the build plans around it.",
+]
+
+[[rules]]
+id = "learning-loop-build"
+match = "bmad-build"
+
+[rules.workflow]
+persistent_facts = [
+  "file:{project-root}/_bmad/learning/lessons.md",
+]
+# --- learning-loop overlay (end) ---
